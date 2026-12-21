@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlanta | Access to Opportunity</title>
+<style>
+:root {color-scheme:light;font:16px/1.55 system-ui,sans-serif;color:#182635;background:#f7f9fb}
+* {box-sizing:border-box} body {margin:0}
+main {max-width:1120px;margin:0 auto;padding:32px 20px}
+header {margin-bottom:20px} h1 {font-size:clamp(2rem,5vw,3.3rem);line-height:1.07;margin:6px 0 12px;letter-spacing:-.04em}
+h2 {font-size:1.25rem;margin:.15rem 0 .55rem} p {margin:0 0 12px}
+.eyebrow,.muted,footer {color:#4a5d70} .eyebrow {font-weight:650}
+.controls {display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+button,select {border:1px solid #afbdca;border-radius:7px;background:white;color:#182635;padding:7px 11px;font:inherit}
+button {cursor:pointer} button[aria-pressed=true] {background:#204a5f;border-color:#204a5f;color:white}
+.workspace {display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px}
+.panel {background:white;border:1px solid #d8e1ea;border-radius:12px;padding:16px;min-width:0}
+canvas {display:block;width:100%;height:auto;background:#f2f6f8;border-radius:8px;cursor:crosshair}
+.legend {display:flex;flex-wrap:wrap;gap:6px 15px;font-size:.88rem;margin-top:12px}
+.key {display:inline-flex;align-items:center;gap:6px}
+.swatch {display:inline-block;width:14px;height:14px;border:1px solid #65798d;border-radius:3px}
+aside select {width:100%;margin:5px 0 16px} aside label {font-size:.92rem}
+dl {margin:0} dl div {display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #e9eef2}
+dt,dd {margin:0} dd {font-weight:670;text-align:right;font-variant-numeric:tabular-nums}
+#classification {margin-top:12px;font-weight:640} footer {font-size:.9rem;margin-top:17px} a {color:#22516a}
+@media(max-width:720px){.workspace{grid-template-columns:1fr} main{padding:20px 12px}}
+</style>
+<main>
+<header>
+<p class="eyebrow">Fulton and DeKalb counties · Atlanta area</p>
+<h1>Access to Opportunity</h1>
+<p>Where do high rent burden and limited job access overlap? <strong id="count"></strong></p>
+</header>
+<div class="controls" aria-label="Map layer">
+<button type="button" data-view="overlap" aria-pressed="true">Combined barriers</button>
+<button type="button" data-view="morning" aria-pressed="false">Jobs at 8 a.m.</button>
+<button type="button" data-view="evening" aria-pressed="false">Jobs at 8 p.m.</button>
+<button type="button" data-view="rent" aria-pressed="false">Rent burden</button>
+<button type="button" data-view="gainAM" aria-pressed="false">Transfer gains at 8 a.m.</button>
+<button type="button" data-view="gainPM" aria-pressed="false">Transfer gains at 8 p.m.</button>
+</div>
+<div class="workspace">
+<section class="panel" aria-label="Census tract map">
+<canvas id="map" width="760" height="630" role="img" aria-label="Map of census tracts in Fulton and DeKalb. Use the tract selector to read specific tract values."></canvas>
+<div id="legend" class="legend" aria-label="Map legend"></div>
+</section>
+<aside class="panel">
+<label for="tract">Choose a tract, or click the map</label>
+<select id="tract"></select>
+<div id="info" aria-live="polite">
+<h2 id="tract-name"></h2>
+<dl>
+<div><dt>Rent burden</dt><dd id="rent"></dd></div>
+<div><dt>Jobs at 8 a.m.</dt><dd id="morning"></dd></div>
+<div><dt>Jobs at 8 p.m.</dt><dd id="evening"></dd></div>
+<div><dt>Added with transfer, 8 a.m.</dt><dd id="gain-am"></dd></div>
+<div><dt>Added with transfer, 8 p.m.</dt><dd id="gain-pm"></dd></div>
+</dl>
+<p id="classification"></p>
+</div>
+<p class="muted">Rent burden is gross rent of 30% or more of household income. The overlap screen uses rent burden of at least 50% and fewer than 10,000 reachable jobs at both times.</p>
+</aside>
+</div>
+<footer>
+<p>Access is estimated for May 5, 2026, from each tract’s reference point using one scheduled MARTA ride and straight-line walking. The total budget is 45 minutes, with up to 10 minutes to the first stop. Zero means the model found no reachable jobs under these assumptions. The transfer layers compare this baseline with up to two rides. A transfer allows up to 400 metres of straight-line walking plus a two-minute buffer within the same 45 minutes.</p>
+<p>Sources: <a href="https://data.census.gov/table/ACSDT5Y2024.B25070">Census ACS 2020–2024</a>, <a href="https://lehd.ces.census.gov/data/lodes/LODES8/ga/wac/">Census LODES 2024</a>, <a href="https://www2.census.gov/geo/tiger/TIGER2024/TRACT/">Census TIGER/Line</a>, and <a href="https://mobilitydatabase.org/feeds/gtfs/mdb-368">archived MARTA schedules</a>.</p>
+</footer>
+</main>
+__MAP_DATA_SCRIPTS__
+<script>
+async function renderMap() {
+const compressed = Uint8Array.from(atob(window.atlantaMapParts.join("")), char => char.charCodeAt(0));
+const decompressed = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));
+const {bounds, tracts} = await new Response(decompressed).json();
+const canvas = document.querySelector("#map");
+const context = canvas.getContext("2d");
+const picker = document.querySelector("#tract");
+const legend = document.querySelector("#legend");
+const [west, south, east, north] = bounds;
+const longitudeScale = Math.cos((south + north) * Math.PI / 360);
+const scale = Math.min((canvas.width - 30) / ((east - west) * longitudeScale), (canvas.height - 30) / (north - south));
+const x0 = (canvas.width - (east - west) * longitudeScale * scale) / 2;
+const y0 = (canvas.height - (north - south) * scale) / 2;
+const overlapColors = ["#e1eaf0", "#d9ab4c", "#76adbf", "#81384c", "#aeb8c1"];
+const gainColors = ["#e9eef2", "#e9dcf1", "#c6a1dc", "#9a65b5", "#673483"];
+const jobsColors = ["#e9eef2", "#d8eaf0", "#a9d2df", "#5990a8", "#28516c"];
+const burdenColors = ["#f5e9d0", "#e8bc67", "#b97832", "#81384c", "#aeb8c1"];
+const formatter = new Intl.NumberFormat("en-US");
+const byId = new Map();
+let view = "overlap";
+let active;
+
+function category(tract) {
+    if (tract.rent === null) return 4;
+    return Number(tract.rent >= 50) + 2 * Number(tract.am < 10000 && tract.pm < 10000);
+}
+
+for (const tract of tracts) {
+    const path = new Path2D();
+    for (const ring of tract.rings) {
+        for (const [index, [lon, lat]] of ring.entries()) {
+            const x = x0 + (lon - west) * longitudeScale * scale;
+            const y = y0 + (north - lat) * scale;
+            if (index === 0) path.moveTo(x, y);
+            else path.lineTo(x, y);
+        }
+        path.closePath();
+    }
+    tract.path = path;
+    byId.set(tract.id, tract);
+    const option = new Option(tract.county + " · " + tract.id, tract.id);
+    picker.add(option);
+}
+
+function colorFor(tract) {
+    if (view === "overlap") return overlapColors[category(tract)];
+    if (view === "gainAM" || view === "gainPM") {
+        const n = tract[view];
+        return gainColors[n === 0 ? 0 : n < 10000 ? 1 : n < 50000 ? 2 : n < 100000 ? 3 : 4];
+    }
+    if (view === "rent") {
+        const n = tract.rent;
+        return burdenColors[n === null ? 4 : n < 30 ? 0 : n < 50 ? 1 : n < 70 ? 2 : 3];
+    }
+    const n = view === "morning" ? tract.am : tract.pm;
+    return jobsColors[n === 0 ? 0 : n < 10000 ? 1 : n < 50000 ? 2 : n < 200000 ? 3 : 4];
+}
+
+function draw() {
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    for (const tract of tracts) {
+        context.fillStyle = colorFor(tract);
+        context.fill(tract.path, "evenodd");
+        context.strokeStyle = "#ffffff";
+        context.lineWidth = .65;
+        context.stroke(tract.path);
+    }
+    context.strokeStyle = "#192638";
+    context.lineWidth = 2.5;
+    context.stroke(active.path);
+}
+
+const overlapLabels = ["Neither barrier", "High rent burden only", "Low job access only", "Both barriers", "Rent rate unavailable"];
+function updateLegend() {
+    const isGain = view === "gainAM" || view === "gainPM";
+    const colors = isGain ? gainColors : view === "overlap" ? overlapColors : view === "rent" ? burdenColors : jobsColors;
+    const labels = isGain ? ["0 added", "1–9,999", "10,000–49,999", "50,000–99,999", "100,000 or more"]
+        : view === "overlap" ? overlapLabels : view === "rent"
+        ? ["Under 30%", "30–49.9%", "50–69.9%", "70% or more", "Unavailable"]
+        : ["0", "1–9,999", "10,000–49,999", "50,000–199,999", "200,000 or more"];
+    legend.replaceChildren(...labels.map((label, index) => {
+        const item = document.createElement("span");
+        item.className = "key";
+        const swatch = document.createElement("span");
+        swatch.className = "swatch";
+        swatch.style.backgroundColor = colors[index];
+        item.append(swatch, label);
+        return item;
+    }));
+}
+
+function select(tract) {
+    if (active === tract) return;
+    active = tract;
+    picker.value = tract.id;
+    document.querySelector("#tract-name").textContent = "Tract " + tract.id;
+    document.querySelector("#rent").textContent = tract.rent === null ? "Unavailable" : tract.rent.toFixed(1) + "%";
+    document.querySelector("#morning").textContent = formatter.format(tract.am);
+    document.querySelector("#evening").textContent = formatter.format(tract.pm);
+    document.querySelector("#gain-am").textContent = "+" + formatter.format(tract.gainAM);
+    document.querySelector("#gain-pm").textContent = "+" + formatter.format(tract.gainPM);
+    document.querySelector("#classification").textContent = overlapLabels[category(tract)];
+    draw();
+}
+
+for (const button of document.querySelectorAll("[data-view]")) {
+    button.addEventListener("click", () => {
+        view = button.dataset.view;
+        for (const option of document.querySelectorAll("[data-view]")) {
+            option.setAttribute("aria-pressed", String(option === button));
+        }
+        updateLegend();
+        draw();
+    });
+}
+picker.addEventListener("change", () => select(byId.get(picker.value)));
+canvas.addEventListener("click", (event) => {
+    const box = canvas.getBoundingClientRect();
+    const x = (event.clientX - box.left) * canvas.width / box.width;
+    const y = (event.clientY - box.top) * canvas.height / box.height;
+    const hit = tracts.find(tract => context.isPointInPath(tract.path, x, y, "evenodd"));
+    if (hit) select(hit);
+});
+const flagged = tracts.filter(tract => category(tract) === 3);
+document.querySelector("#count").textContent =
+    flagged.length + " of " + tracts.filter(tract => tract.rent !== null).length +
+    " tracts with a rent-burden estimate meet both criteria.";
+select(flagged[0]);
+updateLegend();
+}
+renderMap().catch(error => {
+    document.querySelector("#count").textContent = "The map could not be loaded.";
+    console.error(error);
+});
+</script>
+</html>
