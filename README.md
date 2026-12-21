@@ -12,7 +12,7 @@
 | Where did the two barriers overlap? | 100 of 521 tracts with a defined rent-burden rate had at least 50% of renters burdened and fewer than 10,000 jobs reachable at both times in the one-ride model. Of these tracts, 52 were in Fulton and 48 in DeKalb. |
 | How sensitive was the overlap to the jobs threshold? | The overlap covered 84 tracts at 5,000 jobs, 100 at 10,000 jobs, and 135 at 20,000 jobs. |
 | What changed when one transfer was allowed? | Estimated access increased at either departure time in 332 of all 530 tracts and in 16 of the 100 flagged tracts. Four of the 100 reached at least 10,000 jobs at one or both times. |
-| What changed when the first walk could be longer? | Among the 76 flagged tracts with zero modeled access at both times, 36 gained access at one or both times and 40 stayed at zero when the first walk cap increased from 10 to 20 minutes in the transfer model. |
+| What changed when the first walk could be longer? | Among the 76 flagged tracts with zero modeled access at both times, 36 gained access at one or both times and 40 stayed at zero when the first walk cap increased from 10 to 20 minutes in the one-ride model. |
 
 ## How access was estimated
 
